@@ -3,11 +3,11 @@ const rad = Math.PI / 180;
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // ---------- chip sprites (drawn once, reused everywhere) ----------
-const CHIP = { 1: ["#e9e3d2", "#2f63b5"], 5: ["#c4352b", "#f6f1e4"], 25: ["#1c8a49", "#f6f1e4"], 100: ["#24262d", "#f6f1e4"], 500: ["#6b3fa3", "#f6f1e4"], 1000: ["#d5a11f", "#3a2a05"], 5000: ["#d9702c", "#f6f1e4"] };
+export const CHIP = { 1: ["#e9e3d2", "#2f63b5"], 5: ["#c4352b", "#f6f1e4"], 25: ["#1c8a49", "#f6f1e4"], 100: ["#24262d", "#f6f1e4"], 500: ["#6b3fa3", "#f6f1e4"], 1000: ["#d5a11f", "#3a2a05"], 5000: ["#d9702c", "#f6f1e4"] };
 const canvas = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
 
 // speckle so the clay doesn't look like flat plastic
-function grain(g, w, h, strength) {
+export function grain(g, w, h, strength) {
   g.save(); g.globalCompositeOperation = "source-atop";
   for (let i = 0; i < (w * h) / 22; i++) {
     g.fillStyle = Math.random() > 0.5 ? `rgba(255,255,255,${Math.random() * strength})` : `rgba(0,0,0,${Math.random() * strength * 1.4})`;
@@ -45,7 +45,7 @@ function chipSide(d, [base, mark], phase) {
   return c.toDataURL();
 }
 
-function topFace(g, d, base, mark, cx, cy, rx, ry, phase = 0) {
+export function topFace(g, d, base, mark, cx, cy, rx, ry, phase = 0) {
   g.save(); g.translate(cx, cy); g.scale(1, ry / rx);
   const ring = (r, style, width) => { g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.lineWidth = width; g.strokeStyle = style; g.stroke(); };
   g.beginPath(); g.arc(0, 0, rx, 0, Math.PI * 2); g.fillStyle = base; g.fill();

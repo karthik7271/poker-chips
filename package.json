@@ -4,12 +4,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node dev-server.js"
+    "dev": "esbuild src/world.js --bundle --minify --format=esm --outfile=public/world.js && node dev-server.js",
+    "build": "cp lib/game.js public/game.js && esbuild src/world.js --bundle --minify --format=esm --outfile=public/world.js"
   },
   "engines": {
     "node": "24.x"
   },
   "dependencies": {
     "@vercel/functions": "^4.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.188.0"
   }
 }

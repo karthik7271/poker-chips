@@ -1,1 +1,1 @@
-{ "outputDirectory": "public", "framework": null, "buildCommand": "cp lib/game.js public/game.js" }
+{"outputDirectory": "public", "framework": null, "buildCommand": "npm run build"}
