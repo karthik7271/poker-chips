@@ -332,6 +332,304 @@ function heroFace(g, mood, style) {
     } else {
       g.beginPath(); g.moveTo(100, 176); g.quadraticCurveTo(X, 194, 156, 176); g.stroke();
     }
+    return;
+  }
+
+  if (style === "doom") {
+    // riveted Latverian iron mask plates, menacing eye slits & vertical mouth grille
+    g.strokeStyle = "rgba(38,44,54,.65)"; g.lineWidth = 4.5;
+    for (const s of [-1, 1]) {
+      g.beginPath(); g.moveTo(X + s * 18, 56); g.lineTo(X + s * 88, 76); g.lineTo(X + s * 78, 176); g.lineTo(X + s * 46, 212); g.stroke();
+      for (const [rx, ry] of [[82, 88], [76, 132], [70, 172], [38, 62]]) {
+        g.fillStyle = "#485260"; g.beginPath(); g.arc(X + s * rx, ry, 4.2, 0, TAU); g.fill();
+      }
+      // recessed dark iron eye sockets with cold piercing Doom eyes
+      g.save(); g.translate(X + s * 44, 108); g.rotate(-s * 0.12);
+      g.fillStyle = "#14181f"; g.beginPath(); g.roundRect(-27, -14, 54, 28, 7); g.fill();
+      if (!shut) {
+        const h = Math.max(3, 8.5 * open * (mood === "smug" && s < 0 ? 0.65 : 1));
+        g.fillStyle = "#fff6dc"; g.beginPath(); g.ellipse(0, 1, 15, h, 0, 0, TAU); g.fill();
+        g.fillStyle = "#4a3319"; g.beginPath(); g.arc(s * -1, 1, 5.5, 0, TAU); g.fill();
+        g.fillStyle = "#fff"; g.beginPath(); g.arc(2, -1, 2.2, 0, TAU); g.fill();
+      }
+      g.restore();
+    }
+    // nose ridge & mouth grille
+    g.strokeStyle = "rgba(44,50,60,.6)"; g.lineWidth = 4;
+    g.beginPath(); g.moveTo(X - 9, 108); g.lineTo(X - 14, 152); g.lineTo(X + 14, 152); g.lineTo(X + 9, 108); g.stroke();
+    g.fillStyle = "#181d24"; g.beginPath(); g.roundRect(84, 168, 88, 36, 7); g.fill();
+    g.strokeStyle = "#9da8b8"; g.lineWidth = 5;
+    for (const gx of [98, 113, 128, 143, 158]) { g.beginPath(); g.moveTo(gx, 172); g.lineTo(gx, 200); g.stroke(); }
+    return;
+  }
+
+  if (style === "sentry") {
+    // Golden Guardian: radiant golden-glowing eyes & heroic expression
+    const ink = "#23170b";
+    g.save();
+    g.shadowColor = "#ffd84d"; g.shadowBlur = shut ? 4 : 18;
+    for (const s of [-1, 1]) {
+      const x = X + s * 44;
+      if (shut) {
+        g.strokeStyle = "#c9961a"; g.lineWidth = 7;
+        g.beginPath(); g.moveTo(x - 22, 114); g.quadraticCurveTo(x, 126, x + 22, 114); g.stroke();
+      } else {
+        const k = mood === "smug" && s < 0 ? 0.68 : open;
+        g.fillStyle = "#fffdf0"; g.beginPath(); g.ellipse(x, 112, 24, 23 * Math.min(1.15, k), 0, 0, TAU); g.fill();
+        g.fillStyle = "#ffcf33"; g.beginPath(); g.arc(x, 113, 13, 0, TAU); g.fill();
+        g.fillStyle = "#fffbe6"; g.beginPath(); g.arc(x, 113, 6.5, 0, TAU); g.fill();
+      }
+    }
+    g.restore();
+    g.strokeStyle = "#8c6210"; g.lineWidth = 9;
+    for (const s of [-1, 1]) {
+      g.beginPath(); g.moveTo(X + s * 18, mood === "sad" ? 82 : 76); g.lineTo(X + s * 72, mood === "sad" ? 92 : 70); g.stroke();
+    }
+    g.strokeStyle = ink; g.lineWidth = 8;
+    if (mood === "happy") { g.beginPath(); g.moveTo(96, 174); g.quadraticCurveTo(X, 204, 160, 174); g.stroke(); }
+    else if (mood === "sad") { g.beginPath(); g.moveTo(98, 194); g.quadraticCurveTo(X, 172, 158, 194); g.stroke(); }
+    else { g.beginPath(); g.moveTo(100, 180); g.quadraticCurveTo(X + 8, 190, 158, 174); g.stroke(); }
+    return;
+  }
+
+  if (style === "venom") {
+    // huge jagged white symbiote eyes + fanged jaws & curling red tongue
+    for (const s of [-1, 1]) {
+      const k = shut ? 0.18 : Math.max(0.55, open);
+      g.save(); g.translate(X + s * 48, 92); g.scale(s, 1);
+      g.fillStyle = "#f5f9ff";
+      g.beginPath();
+      g.moveTo(-34, 24);
+      g.quadraticCurveTo(-18, -14 * k, 10, -24 * k);
+      g.lineTo(16, -36 * k); g.lineTo(24, -26 * k); g.lineTo(42, -46 * k);
+      g.quadraticCurveTo(44, 14 * k, 6, 24 * k);
+      g.quadraticCurveTo(-16, 28 * k, -34, 24);
+      g.closePath(); g.fill();
+      g.restore();
+    }
+    // fanged symbiote grin
+    const mh = mood === "happy" || mood === "turn" ? 42 : 30;
+    g.fillStyle = "#45091a";
+    g.beginPath();
+    g.moveTo(46, 154); g.quadraticCurveTo(X, 172 - mh * 0.2, 210, 154);
+    g.quadraticCurveTo(X, 176 + mh * 1.45, 46, 154);
+    g.closePath(); g.fill();
+    // razor white fangs
+    g.fillStyle = "#f7fafc";
+    for (let i = -4; i <= 4; i++) {
+      const fx = X + i * 16, ty = 158 + (16 - i * i) * 0.35, by = 174 + mh * 0.72 - i * i * 0.6;
+      g.beginPath(); g.moveTo(fx - 6, ty); g.lineTo(fx + 6, ty); g.lineTo(fx, ty + 16); g.closePath(); g.fill();
+      if (Math.abs(i) < 4) { g.beginPath(); g.moveTo(fx - 5, by + 11); g.lineTo(fx + 5, by + 11); g.lineTo(fx, by - 3); g.closePath(); g.fill(); }
+    }
+    // curling symbiote tongue
+    if (mood !== "sad") {
+      g.strokeStyle = "#eb3b6a"; g.lineWidth = 14;
+      g.beginPath(); g.moveTo(X - 4, 182); g.quadraticCurveTo(X + 18, 224, X + 42, 232); g.stroke();
+      g.strokeStyle = "#ff7aa0"; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(X - 2, 184); g.quadraticCurveTo(X + 18, 221, X + 38, 229); g.stroke();
+    }
+    return;
+  }
+
+  if (style === "wanda") {
+    const ink = "#1e0c12";
+    g.save();
+    g.shadowColor = "#ff1e4d"; g.shadowBlur = shut ? 4 : 16;
+    for (const s of [-1, 1]) {
+      const x = X + s * 44;
+      // smoky crimson eyeshadow
+      g.fillStyle = "rgba(120,12,34,.45)"; g.beginPath(); g.ellipse(x, 110, 30, 24, -s * 0.12, 0, TAU); g.fill();
+      if (shut) {
+        g.strokeStyle = ink; g.lineWidth = 7.5;
+        g.beginPath(); g.moveTo(x - 24, 114); g.quadraticCurveTo(x, 126, x + 24, 114); g.stroke();
+      } else {
+        const k = mood === "smug" && s < 0 ? 0.72 : open;
+        g.fillStyle = "#fff8fa"; g.beginPath(); g.ellipse(x, 112, 24, 24 * Math.min(1.12, k), 0, 0, TAU); g.fill();
+        g.fillStyle = "#ff1f4b"; g.beginPath(); g.arc(x + (mood === "smug" ? 3 : 0), 113, 13, 0, TAU); g.fill();
+        g.fillStyle = "#4d0414"; g.beginPath(); g.arc(x + (mood === "smug" ? 3 : 0), 113, 6, 0, TAU); g.fill();
+        g.fillStyle = "#fff"; g.beginPath(); g.arc(x + 5, 107, 4, 0, TAU); g.fill();
+      }
+    }
+    g.restore();
+    // arched brows & scarlet lips
+    g.strokeStyle = "#4a1712"; g.lineWidth = 7.5;
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(X + s * 20, 78); g.quadraticCurveTo(X + s * 48, 64, X + s * 74, 76); g.stroke(); }
+    g.strokeStyle = "#b8142c"; g.lineWidth = 8.5;
+    if (mood === "happy") { g.beginPath(); g.moveTo(96, 174); g.quadraticCurveTo(X, 204, 160, 174); g.stroke(); }
+    else if (mood === "sad") { g.beginPath(); g.moveTo(100, 192); g.quadraticCurveTo(X, 172, 156, 192); g.stroke(); }
+    else { g.beginPath(); g.moveTo(100, 178); g.quadraticCurveTo(X + 10, 192, 158, 172); g.stroke(); }
+    return;
+  }
+
+  if (style === "skull") {
+    // Ghost Rider blazing bone skull: hollow dark sockets with hellfire embers, nasal cavity & teeth
+    g.fillStyle = "rgba(70,45,20,.22)";
+    for (const s of [-1, 1]) { g.beginPath(); g.ellipse(X + s * 86, 168, 24, 34, s * 0.3, 0, TAU); g.fill(); }
+    for (const s of [-1, 1]) {
+      const x = X + s * 45;
+      g.fillStyle = "#160d08";
+      g.beginPath(); g.ellipse(x, 108, 30, 27, -s * 0.18, 0, TAU); g.fill();
+      if (!shut) {
+        g.save(); g.shadowColor = "#ff6a00"; g.shadowBlur = 16;
+        g.fillStyle = "#ff8800"; g.beginPath(); g.arc(x, 110, 10 * Math.min(1.2, open), 0, TAU); g.fill();
+        g.fillStyle = "#fff3a8"; g.beginPath(); g.arc(x, 110, 5, 0, TAU); g.fill();
+        g.restore();
+      }
+    }
+    // skeletal nose cavity
+    g.fillStyle = "#160d08";
+    g.beginPath(); g.moveTo(X, 128); g.lineTo(X - 14, 156); g.lineTo(X - 3, 152); g.lineTo(X, 158); g.lineTo(X + 3, 152); g.lineTo(X + 14, 156); g.closePath(); g.fill();
+    // skull teeth grin
+    g.fillStyle = "#160d08"; g.beginPath(); g.roundRect(72, 172, 112, 34, 10); g.fill();
+    g.fillStyle = "#f7f0de";
+    for (let k = 0; k < 6; k++) {
+      g.beginPath(); g.roundRect(77 + k * 17, 175, 14, 13, 3); g.fill();
+      g.beginPath(); g.roundRect(77 + k * 17, 190, 14, 13, 3); g.fill();
+    }
+    return;
+  }
+
+  if (style === "moon") {
+    // shadowed hood top, white mummy bandage wraps below & glowing white crescent eyes
+    g.fillStyle = "#dedad0";
+    g.beginPath(); g.moveTo(0, 146); g.quadraticCurveTo(X, 130, 256, 146); g.lineTo(256, 256); g.lineTo(0, 256); g.closePath(); g.fill();
+    g.strokeStyle = "rgba(110,104,94,.45)"; g.lineWidth = 3.5;
+    for (const [y0, y1] of [[156, 174], [182, 166], [202, 218], [228, 212]]) { g.beginPath(); g.moveTo(14, y0); g.lineTo(242, y1); g.stroke(); }
+    g.save();
+    g.shadowColor = "#d8f0ff"; g.shadowBlur = 18;
+    for (const s of [-1, 1]) {
+      const k = mood === "smug" && s < 0 ? 0.6 : open;
+      g.save(); g.translate(X + s * 45, 104); g.scale(s, 1);
+      g.fillStyle = shut ? "rgba(235,245,255,.45)" : "#ffffff";
+      const h = Math.max(2.5, 13 * k);
+      g.beginPath(); g.moveTo(-26, 8); g.quadraticCurveTo(-4, -h * 1.15, 28, -h * 1.2); g.quadraticCurveTo(16, h * 0.9, -26, 8); g.closePath(); g.fill();
+      g.restore();
+    }
+    g.restore();
+    return;
+  }
+
+  if (style === "dd") {
+    // Daredevil crimson mask lenses + stubbled lower jaw
+    g.strokeStyle = "rgba(45,4,8,.45)"; g.lineWidth = 3.5;
+    for (const s of [-1, 1]) {
+      const k = mood === "smug" && s < 0 ? 0.68 : open;
+      g.save(); g.translate(X + s * 45, 104); g.scale(s, 1);
+      g.fillStyle = "#4d070e";
+      g.beginPath(); g.moveTo(-26, 8); g.lineTo(-6, -15 * k); g.lineTo(28, -18 * k); g.lineTo(18, 12 * k); g.closePath(); g.fill();
+      if (!shut) {
+        g.fillStyle = "#ff3b4e";
+        g.beginPath(); g.moveTo(-21, 6); g.lineTo(-5, -10 * k); g.lineTo(22, -13 * k); g.lineTo(14, 8 * k); g.closePath(); g.fill();
+        g.fillStyle = "rgba(255,220,225,.55)"; g.fillRect(-6, -8 * k, 14, 4);
+      }
+      g.restore();
+    }
+    g.fillStyle = "rgba(70,42,24,.18)"; g.beginPath(); g.roundRect(54, 152, 148, 78, 22); g.fill();
+    g.strokeStyle = "#1a100c"; g.lineWidth = 8;
+    if (mood === "happy") { g.beginPath(); g.moveTo(96, 174); g.quadraticCurveTo(X, 204, 160, 174); g.stroke(); }
+    else if (mood === "sad") { g.beginPath(); g.moveTo(98, 194); g.quadraticCurveTo(X, 174, 158, 194); g.stroke(); }
+    else { g.beginPath(); g.moveTo(98, 182); g.quadraticCurveTo(X + 10, 194, 160, 172); g.stroke(); }
+    return;
+  }
+
+  if (style === "cyclops") {
+    // 3D ruby-quartz visor sits over the eyes; draw expressive mouth on uncovered lower jaw
+    const ink = "#1a100c";
+    g.strokeStyle = ink; g.fillStyle = ink; g.lineWidth = 8;
+    if (mood === "happy") {
+      g.fillStyle = "#ffffff"; g.beginPath(); g.roundRect(92, 170, 72, 24, 8); g.fill(); g.stroke();
+    } else if (mood === "turn") {
+      g.beginPath(); g.ellipse(X, 184, 12, 10, 0, 0, TAU); g.fill();
+    } else if (mood === "sad") {
+      g.beginPath(); g.moveTo(98, 196); g.quadraticCurveTo(X, 172, 158, 196); g.stroke();
+    } else if (mood === "smug" || mood === "cool") {
+      g.beginPath(); g.moveTo(98, 182); g.quadraticCurveTo(X + 10, 194, 160, 172); g.stroke();
+    } else {
+      g.beginPath(); g.moveTo(100, 180); g.quadraticCurveTo(X, 188, 156, 180); g.stroke();
+    }
+    return;
+  }
+
+  if (style === "galactus") {
+    // cosmic square eye apertures & stern Devourer expression
+    g.save();
+    g.shadowColor = "#5ee7ff"; g.shadowBlur = 16;
+    for (const s of [-1, 1]) {
+      const x = X + s * 45, h = shut ? 3 : Math.max(5, 13 * open);
+      g.fillStyle = "#1c1330"; g.beginPath(); g.roundRect(x - 26, 90, 52, 34, 5); g.fill();
+      g.fillStyle = "#e4fbff"; g.beginPath(); g.roundRect(x - 20, 107 - h, 40, h * 2, 3); g.fill();
+    }
+    g.restore();
+    g.strokeStyle = "#2b1938"; g.lineWidth = 8.5;
+    if (mood === "happy") { g.beginPath(); g.moveTo(96, 178); g.quadraticCurveTo(X, 198, 160, 178); g.stroke(); }
+    else { g.beginPath(); g.moveTo(94, 188); g.quadraticCurveTo(X, 176, 162, 188); g.stroke(); }
+    return;
+  }
+
+  if (style === "surfer") {
+    // sleek chrome contours + pure luminous silver-white cosmic eyes
+    g.strokeStyle = "rgba(85,105,130,.5)"; g.lineWidth = 5;
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(X + s * 18, 78); g.quadraticCurveTo(X + s * 48, 70, X + s * 76, 80); g.stroke(); }
+    g.save();
+    g.shadowColor = "#bfefff"; g.shadowBlur = 14;
+    for (const s of [-1, 1]) {
+      const x = X + s * 44, h = shut ? 2.5 : Math.max(4, 12 * open);
+      g.fillStyle = "#ffffff"; g.beginPath(); g.ellipse(x, 110, 22, h, -s * 0.08, 0, TAU); g.fill();
+    }
+    g.restore();
+    g.strokeStyle = "rgba(70,88,112,.7)"; g.lineWidth = 7;
+    if (mood === "happy") { g.beginPath(); g.moveTo(100, 176); g.quadraticCurveTo(X, 196, 156, 176); g.stroke(); }
+    else if (mood === "sad") { g.beginPath(); g.moveTo(102, 192); g.quadraticCurveTo(X, 176, 154, 192); g.stroke(); }
+    else { g.beginPath(); g.moveTo(102, 180); g.quadraticCurveTo(X, 186, 154, 180); g.stroke(); }
+    return;
+  }
+
+  if (style === "rocket") {
+    // dark raccoon bandit eye mask + mischievous bright amber eyes + white brow dashes
+    g.fillStyle = "#1c1716";
+    for (const s of [-1, 1]) {
+      g.beginPath(); g.ellipse(X + s * 52, 108, 44, 34, s * 0.2, 0, TAU); g.fill();
+    }
+    g.strokeStyle = "#f2ece4"; g.lineWidth = 7;
+    for (const s of [-1, 1]) {
+      g.beginPath(); g.moveTo(X + s * 18, 68); g.quadraticCurveTo(X + s * 48, 56, X + s * 80, 66); g.stroke();
+      const x = X + s * 46;
+      if (shut) {
+        g.strokeStyle = "#d9c8b4"; g.lineWidth = 6;
+        g.beginPath(); g.moveTo(x - 18, 108); g.quadraticCurveTo(x, 118, x + 18, 108); g.stroke();
+      } else {
+        const k = mood === "smug" && s < 0 ? 0.7 : open;
+        g.fillStyle = "#fff8eb"; g.beginPath(); g.ellipse(x, 106, 19, 20 * Math.min(1.15, k), 0, 0, TAU); g.fill();
+        g.fillStyle = "#c96a16"; g.beginPath(); g.arc(x + (mood === "smug" ? 3 : 0), 107, 11, 0, TAU); g.fill();
+        g.fillStyle = "#140e0c"; g.beginPath(); g.arc(x + (mood === "smug" ? 3 : 0), 107, 5.5, 0, TAU); g.fill();
+        g.fillStyle = "#fff"; g.beginPath(); g.arc(x + 4, 102, 3.5, 0, TAU); g.fill();
+      }
+      g.strokeStyle = "#f2ece4"; g.lineWidth = 7;
+    }
+    return;
+  }
+
+  if (style === "magneto") {
+    // stern silver-white brows & piercing Master of Magnetism gaze beneath his helmet
+    const ink = "#1a100c";
+    for (const s of [-1, 1]) {
+      const x = X + s * 42;
+      if (shut) {
+        g.strokeStyle = ink; g.lineWidth = 7.5;
+        g.beginPath(); g.moveTo(x - 20, 114); g.quadraticCurveTo(x, 126, x + 20, 114); g.stroke();
+      } else {
+        const k = mood === "smug" && s < 0 ? 0.72 : open;
+        g.fillStyle = "#fffaf4"; g.beginPath(); g.ellipse(x, 114, 21, 22 * Math.min(1.12, k), 0, 0, TAU); g.fill();
+        g.fillStyle = "#486888"; g.beginPath(); g.arc(x + 2, 115, 11, 0, TAU); g.fill();
+        g.fillStyle = ink; g.beginPath(); g.arc(x + 2, 115, 5.5, 0, TAU); g.fill();
+        g.fillStyle = "#fff"; g.beginPath(); g.arc(x + 5, 110, 3.5, 0, TAU); g.fill();
+      }
+      g.strokeStyle = "#eef3fa"; g.lineWidth = 9;
+      g.beginPath(); g.moveTo(X + s * 16, 88); g.lineTo(X + s * 66, 78); g.stroke();
+    }
+    g.strokeStyle = ink; g.lineWidth = 8;
+    if (mood === "happy") { g.beginPath(); g.moveTo(98, 178); g.quadraticCurveTo(X, 200, 158, 178); g.stroke(); }
+    else { g.beginPath(); g.moveTo(98, 188); g.quadraticCurveTo(X, 176, 158, 186); g.stroke(); }
   }
 }
 

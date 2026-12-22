@@ -34,7 +34,7 @@ function hue(str) { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt
 // ten well separated colours, one per seat, so no two friends look alike
 const HUES = [8, 205, 42, 275, 150, 325, 232, 88, 178, 24];
 const hueOf = (p) => (Number.isInteger(p.tint ?? p.seat) ? HUES[(p.tint ?? p.seat) % 10] : hue(p.id));
-const lookOf = (p) => (p.look ?? p.tint ?? p.seat ?? hue(p.id)) % 12;
+const lookOf = (p) => (p.look ?? p.tint ?? p.seat ?? hue(p.id)) % (world?.cast.length || 24);
 const avColor = (p) => `hsl(${hueOf(p)} 42% 36%)`;
 const initial = (n) => (n.trim()[0] || "?").toUpperCase();
 
@@ -531,6 +531,18 @@ const LINES = {
   loki: { raise: ["Trust me. Would I bluff?", "Burdened with glorious raises."], fold: ["That was an illusion. I folded.", "Strategic mischief. Folding."], allin: ["Kneel before my all-in!"], win: ["You were made to be bluffed.", "Glorious purpose! Glorious pot!"], jail: ["Back in a cell? How original."], king: ["Rightful king at last!"] },
   thanos: { raise: ["Dread it. Run from it. I raise.", "A small price for salvation."], fold: ["Reality is often disappointing.", "Perhaps I judged this hand harshly."], allin: ["I am… inevitable."], win: ["Perfectly balanced, all in my stack.", "They called me a madman."], jail: ["You should have gone for the stack."], king: ["Now I rest and watch a grateful pot."] },
   groot: { raise: ["I am Groot!", "I… am Groot."], fold: ["I am Groot…", "I am… Groot."], allin: ["I AM GROOT!!"], win: ["I am Groot! ♪", "We are Groot!"], jail: ["I am Groot?"], king: ["I! Am! Groot!"] },
+  doom: { raise: ["DOOM raises. Kneel.", "Latveria backs this bet."], fold: ["Beneath DOOM's notice.", "Richards definitely shuffled this deck."], allin: ["ALL IN! DOOM COMMANDS IT!"], win: ["Victory is DOOM's birthright.", "As DOOM foresaw."], jail: ["Bars cannot hold DOOM. That's a Doombot."], king: ["Only DOOM belongs on a throne."] },
+  sentry: { raise: ["A million exploding chips!", "Golden Guardian raises."], fold: ["Keeping the Void calm. Folding.", "Better not push my luck right now."], allin: ["UNLEASHING FULL POWER! ALL IN!"], win: ["Brighter than a million suns!", "The Void didn't even need to help."], jail: ["Honestly, safer for everyone if I stay here."], king: ["The Golden King of the felt."] },
+  venom: { raise: ["WE raise! Feed us chips!", "More! MORE IN THE POT!"], fold: ["Eddie says fold. Coward.", "Bad cards. Tasted terrible."], allin: ["WE ARE VENOM! ALL IN!"], win: ["Delicious stack! Ours now!", "Chips AND chocolate tonight!"], jail: ["Symbiote slips right through bars… wait."], king: ["King in Black! Obviously!"] },
+  wanda: { raise: ["Rewriting the pot odds.", "Chaos magic says raise."], fold: ["No more bad cards.", "Erasing this hand from reality."], allin: ["You took everything—so I'm ALL IN."], win: ["Reality bends to my stack.", "That seemed fair, didn't it?"], jail: ["This hex won't hold me long."], king: ["The Scarlet Queen reigns."] },
+  magneto: { raise: ["Chips gravitate toward me. Raise.", "A masterstroke. Raising."], fold: ["Plastic chips. Disgusting. Fold.", "Patience, Charles. I fold."], allin: ["FEAR MAGNETO! ALL IN!"], win: ["Magnetic attraction to your stack.", "Evolution favors the bold."], jail: ["Wait—is this cage metal? Amateur mistake."], king: ["Mutantkind takes the throne."] },
+  ghostrider: { raise: ["Look into my eyes. Raise.", "Burning up the felt!"], fold: ["Sinful hand. Folding.", "Cooling the engines."], allin: ["HELLFIRE ALL IN!"], win: ["Your chips are guilty!", "Penance paid in full."], jail: ["The bars are already melting."], king: ["King of Vengeance!"] },
+  moonknight: { raise: ["Marc raises. Steven's nervous.", "Khonshu demands a bigger pot."], fold: ["Steven folded. Sorry, mates.", "Wait—whose turn was that?"], allin: ["Jake Lockley took the wheel. ALL IN!"], win: ["We split the credit, not the pot!", "The Moon haunts your stack!"], jail: ["Woke up in a cage again. Classic."], king: ["Fist of Khonshu, King of Chips."] },
+  daredevil: { raise: ["Heard your pulse jump. Raising.", "You're bluffing. I can hear it."], fold: ["Don't need sight to know this stinks.", "Objection. I fold."], allin: ["Devil of Hell's Kitchen—ALL IN!"], win: ["Your heartbeat gave you away.", "Justice is blind, not broke."], jail: ["I'm a very good lawyer. Give me an hour."], king: ["King of Hell's Kitchen."] },
+  cyclops: { raise: ["To me, my X-chips. Raise.", "Tactical raise on three."], fold: ["By the book: disciplined fold.", "Logan would call. I'm smarter."], allin: ["OPTIC BLAST ALL IN!"], win: ["Flawless execution, team.", "Right on target."], jail: ["Wolverine is never letting me live this down."], king: ["Field leader of the table."] },
+  galactus: { raise: ["GALACTUS HUNGERS FOR MORE.", "A planetary raise."], fold: ["Puny pot. Not worth the calories.", "I spare your chips. For now."], allin: ["DEVOUR THE TABLE! ALL IN!"], win: ["My cosmic hunger is sated. Slightly.", "Another stack consumed."], jail: ["You caged a cosmic entity?!"], king: ["Even thrones look small to Galactus."] },
+  surfer: { raise: ["The Power Cosmic raises.", "Riding this wave higher."], fold: ["Drifting past this hand.", "A dark omen on the river. Fold."], allin: ["Into the supernova—ALL IN!"], win: ["Cosmic harmony restored.", "Shiny chips for a shiny board."], jail: ["Confined to Earth once again."], king: ["I herald… myself, apparently."] },
+  rocket: { raise: ["Boom! Raising, ya flarkin' amateurs!", "Oh yeah, daddy needs a new cannon."], fold: ["Buncha trash cards!", "Quill dealt me garbage again."], allin: ["BLOWIN' THE WHOLE STACK! ALL IN!"], win: ["HAHA! Hand 'em over, humies!", "Also I'm takin' that guy's watch."], jail: ["I broken outta 22 prisons. Watch me."], king: ["Bow to the fuzzy king, baby!"] },
 };
 const talking = new Map();
 function chatter(prev, r) {
@@ -575,7 +587,7 @@ function pinTalk() {
 // the lobby shows a table already in full swing
 function showLobby() {
   stageRect(true);
-  const seat = (id, hue, stack, x = {}) => ({ id, hue, look: { a: 7, b: 9, c: 4, d: 0, e: 1, f: 5 }[id], stack, bet: 0, total: 0, inHand: true, folded: false, allin: false, turn: false, out: false, won: 0, role: null, me: false, ...x });
+  const seat = (id, hue, stack, x = {}) => ({ id, hue, look: { a: 12, b: 9, c: 13, d: 0, e: 14, f: 5 }[id], stack, bet: 0, total: 0, inHand: true, folded: false, allin: false, turn: false, out: false, won: 0, role: null, me: false, ...x });
   world.update({ code: "lobby", no: 1, street: "flop", bb: 10, dealt: 3, pot: 900, deck: true, dealerId: "b", preview: 0, seats: [
     seat("a", 28, 640), seat("b", 205, 90, { role: "jail" }), seat("c", 158, 780, { allin: true, bet: 400 }), seat("d", 268, 4200, { role: "king" }), seat("e", 12, 900, { turn: true, bet: 120 }), seat("f", 330, 700, { folded: true }),
   ] }, { animate: false });

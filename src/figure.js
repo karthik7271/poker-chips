@@ -61,10 +61,20 @@ function makeBall() {
   return g;
 }
 
+const GLOW_FACES = {
+  iron: ["#7ef0ff", 0.7],
+  panther: ["#c084fc", 0.32],
+  sentry: ["#ffe066", 0.52],
+  wanda: ["#ff2e55", 0.45],
+  skull: ["#ff7b00", 0.75],
+  moon: ["#e8f4ff", 0.72],
+  galactus: ["#7ce8ff", 0.55],
+  surfer: ["#e6f4ff", 0.45],
+};
 const facesFor = (style) => {
   const k = kit();
   if (!style) return k.faces;
-  const glow = style === "iron" ? ["#7ef0ff", 0.7] : style === "panther" ? ["#c084fc", 0.32] : null;
+  const glow = GLOW_FACES[style];
   return ((k.styled ||= {})[style] ||= Object.fromEntries(MOODS.map((m) => {
     const map = faceTex(m, style);
     return [m, new T.MeshStandardMaterial({
