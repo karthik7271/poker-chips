@@ -5,7 +5,7 @@ import { chipSideTex, chipTopTex, cardTex, puckTex, glowTex } from "./textures.j
 import { outline, lathe, roundRect } from "./geo.js";
 import { buildRoom, buildTable, envMap, gold } from "./room.js";
 import { Figure } from "./figure.js";
-import { CAST, HEROES } from "./cast.js";
+import { CAST } from "./cast.js";
 
 const DENOMS = [1, 5, 25, 100, 500, 1000, 5000], CR = 0.078, CH = 0.023, MAXC = 260, MAXCARD = 60;
 const ease = (t) => 1 - Math.pow(1 - t, 3), io = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -249,6 +249,7 @@ export function createWorld({ calm = false } = {}) {
   function anchor(key) {
     const [k, id] = key.split(":"), s = id && S.seats.get(id);
     if (k === "seat" && s) return project(s.fig.root.position.clone().setY(s.me ? -0.1 : 0).add(V(0, 0, s.me ? 0.1 : 0)));
+    if (k === "head" && s) { const f = s.fig.root; return project(V(0, 0.6, 0).applyEuler(f.rotation).multiplyScalar(f.scale.x).add(f.position)); }
     if (k === "bet" && s) return project(spots.bet(s.t).add(V(0, 0, 0.13)));
     if (k === "pot") return project(spots.pot().add(V(0, 0, S.wide ? 0.13 : 0.15)));
     if (k === "mid") return project(V(0, 0, 0));
@@ -259,15 +260,15 @@ export function createWorld({ calm = false } = {}) {
   const shots = new Map(); let studio;
   // draws a handful at a time so the picker opens at once; the live view is put back before anything is shown
   function portraits(looks, hue) {
-    const id = (l) => (CAST[l].hero ? l : l + ":" + hue), todo = looks.filter((l) => !shots.has(id(l)));
+    const id = (l) => l, todo = looks.filter((l) => !shots.has(id(l)));
     if (todo.length) {
       if (!studio) {
         studio = new T.Scene(); studio.background = new T.Color("#2a1712"); studio.environment = scene.environment; studio.environmentIntensity = 0.55;
         const a = new T.DirectionalLight("#ffe6c8", 2.4), b = new T.DirectionalLight("#ff9a4d", 1.6); a.position.set(1.2, 1.6, 2.4); b.position.set(-2, 1, -1.4); studio.add(a, b, new T.HemisphereLight("#ffe0c0", "#40202a", 0.8));
       }
-      const cam = new T.PerspectiveCamera(24, 0.84, 0.1, 10), ratio = renderer.getPixelRatio();
-      cam.position.set(0, 0.42, 2.02); cam.lookAt(0, 0.285, 0);
-      renderer.setPixelRatio(1); renderer.setSize(252, 300, false);
+      const cam = new T.PerspectiveCamera(24, 1.05, 0.1, 10), ratio = renderer.getPixelRatio();
+      cam.position.set(0, 0.42, 2.3); cam.lookAt(0, 0.315, 0);
+      renderer.setPixelRatio(1); renderer.setSize(336, 320, false);
       for (const l of todo) { const f = new Figure(hue, true, l); f.neck.rotation.x = -0.04; f.root.rotation.y = -0.28; studio.add(f.root); renderer.render(studio, cam); shots.set(id(l), canvas.toDataURL("image/jpeg", 0.88)); f.dispose(); }
       renderer.setPixelRatio(ratio); renderer.setSize(SW, SH, false);
       if (view) { applyCamera(now); renderer.render(scene, camera); }
@@ -304,7 +305,7 @@ export function createWorld({ calm = false } = {}) {
   resize(); requestAnimationFrame(frame);
 
   return {
-    canvas, update, anchor, wake, portraits, cast: CAST.map((c) => c.name), heroes: HEROES,
+    canvas, update, anchor, wake, portraits, cast: CAST.map(({ id, name, bio }) => ({ id, name, bio })),
     setRect(r, opts = {}) { mode = opts.home ? "home" : "table"; const was = S.wide; useTable(opts.home ? true : r.w > r.h * 1.05); if (was !== null && was !== S.wide && S.model) { rect = r; tweens.clear(); flying.clear(); update(S.model, { animate: false }); }
       const same = rect && ["x", "y", "w", "h"].every((k) => Math.abs(rect[k] - r[k]) < 1); rect = r; if (!same || opts.snap) { S.seats.forEach(placeSeat); refit(opts.snap); } if (!view) refit(true); applyCamera(now); },
     preview: (n) => preview(n, true), onMove: (f) => listeners.add(f),

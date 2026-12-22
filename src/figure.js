@@ -3,19 +3,17 @@ import * as T from "three";
 import { faceTex, stripeTex, glowTex, MOODS } from "./textures.js";
 import { lathe, roundRect } from "./geo.js";
 import { gold } from "./room.js";
-import { buildPerson } from "./cast.js";
+import { buildPerson, FACE } from "./cast.js";
 
 let K;
 function kit() {
   if (K) return K;
   const std = (o) => new T.MeshStandardMaterial(o);
   const extr = (s, depth, bevel = 0.012) => new T.ExtrudeGeometry(s, { depth, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3, curveSegments: 16 });
-  const face = new T.SphereGeometry(0.1385, 24, 18, Math.PI / 2 - 0.86, 1.72, Math.PI / 2 - 0.8, 1.6);
   const arch = (w, h) => { const s = new T.Shape(); s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(w / 2, h - w / 2); s.absarc(0, h - w / 2, w / 2, 0, Math.PI); s.lineTo(-w / 2, 0); return s; };
   const throne = new T.Shape(); // stepped deco back
   [[-0.25, -0.1], [0.25, -0.1], [0.25, 0.56], [0.19, 0.56], [0.19, 0.68], [0.12, 0.68], [0.12, 0.78], [0.05, 0.78], [0, 0.88], [-0.05, 0.78], [-0.12, 0.78], [-0.12, 0.68], [-0.19, 0.68], [-0.19, 0.56], [-0.25, 0.56]].forEach(([x, y], i) => (i ? throne.lineTo(x, y) : throne.moveTo(x, y)));
   K = {
-    face,
     chair: extr(arch(0.44, 0.5), 0.05, 0.025), leather: std({ color: "#5d1a1f", roughness: 0.42 }),
     throneBack: extr(throne, 0.05), cushion: extr(roundRect(0.36, 0.54, 0.08), 0.03, 0.02), velvet: std({ color: "#a30f2c", roughness: 0.7, side: T.DoubleSide }),
     arm: extr(roundRect(0.07, 0.07, 0.02), 0.3), knob: new T.SphereGeometry(0.043, 18, 14),
@@ -63,22 +61,34 @@ function makeBall() {
   return g;
 }
 
-const facesFor = (style) => { const k = kit(); return style ? ((k.styled ||= {})[style] ||= Object.fromEntries(MOODS.map((m) => [m, new T.MeshStandardMaterial({ map: faceTex(m, style), transparent: true, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -2 })]))) : k.faces; };
+const facesFor = (style) => {
+  const k = kit();
+  if (!style) return k.faces;
+  const glow = style === "iron" ? ["#7ef0ff", 0.7] : style === "panther" ? ["#c084fc", 0.32] : null;
+  return ((k.styled ||= {})[style] ||= Object.fromEntries(MOODS.map((m) => {
+    const map = faceTex(m, style);
+    return [m, new T.MeshStandardMaterial({
+      map, transparent: true, roughness: 0.3, polygonOffset: true, polygonOffsetFactor: -2,
+      ...(glow ? { emissiveMap: map, emissive: glow[0], emissiveIntensity: glow[1] } : {}),
+    })];
+  })));
+};
+
 export class Figure {
   constructor(hue, me, look = 0) {
     this.me = me; this.look = look;
-    const k = kit(), p = (this.p = buildPerson(look, hue, me));
+    const k = kit(), p = (this.p = buildPerson(look, me));
     this.root = new T.Group();
     this.person = new T.Group(); this.root.add(this.person);
     this.neck = new T.Group(); this.neck.position.y = 0.385;
-    this.faces = facesFor(p.eyes); this.face = mesh(k.face, this.faces.calm, 0, 0, 0, false);
+    this.faces = facesFor(p.eyes); this.face = mesh(FACE(), this.faces[p.rest], 0, 0, 0, false);
     this.neck.add(p.head, this.face);
     this.person.add(p.body, p.arms, this.neck);
     this.plain = { chest: p.chest.material, sleeves: p.sleeves.material };
-    this.chair = mesh(k.chair, k.leather, 0, -0.1, -0.24); this.root.add(this.chair);
+    this.chair = mesh(k.chair, k.leather, 0, -0.1, -0.24); this.chair.visible = !me; this.root.add(this.chair);
     this.tilt = me ? -0.12 : -0.24; this.role = null; this.mood = "calm"; this.phase = Math.random() * 9; this.hop = 0;
   }
-  setMood(m) { this.mood = m; this.face.material = this.faces[m]; }
+  setMood(m) { this.mood = m; this.face.material = this.faces[m === "calm" ? this.p.rest : m]; }
   // props drop in or lift away; `tween` is the world's animator, or null to snap
   setRole(role, tween) {
     if (role === this.role) return;
@@ -92,7 +102,8 @@ export class Figure {
     if (old === "jail") { away(this.cage, 2.8); this.ball.removeFromParent(); this.cap.removeFromParent(); this.cold.removeFromParent(); }
     this.p.chest.material = role === "jail" ? k.stripes : this.plain.chest;
     this.p.sleeves.material = role === "jail" ? k.stripes : this.plain.sleeves;
-    this.p.hat.visible = this.p.cape.visible = !role; // hats make way for a crown or a prison cap
+    this.p.hat.visible = !role; this.p.print.visible = role !== "jail"; // hats make way for a crown or a prison cap
+    if (this.p.back) this.p.back.visible = role !== "king";
     this.chair.visible = role !== "king" && !this.me;
     if (role === "king") {
       this.throne = makeThrone(); this.root.add(this.throne); drop(this.throne, -1.3, 900, 100);
@@ -111,12 +122,29 @@ export class Figure {
     const s = t / 1000 + this.phase;
     this.neck.rotation.z = asleep ? 0.24 : Math.sin(s * 0.9) * 0.035;
     this.neck.rotation.x = this.tilt + (asleep ? 0.3 : turn ? 0.06 + Math.sin(s * 5) * 0.05 : Math.sin(s * 0.7) * 0.03);
+    this.fidget(s, asleep || turn);
     this.p.arms.rotation.x = -(this.cheer || 0) * 1.9 + (turn ? Math.max(0, Math.sin(s * 9)) * 0.05 : 0);
     this.person.scale.y = 1 + Math.sin(s * 1.7) * 0.008;
     this.person.position.y = turn ? Math.abs(Math.sin(s * 2.6)) * 0.03 : 0;
     if (this.role === "jail" && !asleep) this.neck.rotation.y = Math.sin(s * 0.6) * 0.32;
-    else this.neck.rotation.y = 0;
-    if (this.mood === "calm" || this.mood === "blink") this.face.material = this.faces[s % 4.3 < 0.13 ? "blink" : "calm"];
+    else this.neck.rotation.y = this.extra || 0;
+    if (this.mood === "calm" || this.mood === "blink") this.face.material = this.faces[s % 4.3 < 0.13 ? "blink" : this.p.rest];
+  }
+  // everyone has a habit, and nobody does it in time with anyone else
+  fidget(s, busy) {
+    const n = this.neck, h = busy ? "" : this.p.habit, every = (sec, len) => { const t = s % sec; return t < len ? Math.sin((t / len) * Math.PI) : 0; };
+    n.position.y = 0.385; this.person.rotation.set(0, 0, 0); this.extra = 0;
+    if (h === "ponder") { n.rotation.z = Math.sin(s * 0.5) * 0.2; n.rotation.x -= 0.1 + Math.sin(s * 0.8) * 0.08; }
+    if (h === "rock") this.person.rotation.x = Math.sin(s * 1.6) * 0.06;
+    if (h === "nod") { const t = s % 5; n.rotation.x += t < 4.4 ? (t / 4.4) ** 2 * 0.5 : 0.5 * (1 - (t - 4.4) / 0.6) - Math.sin(((t - 4.4) / 0.6) * Math.PI) * 0.25; }
+    if (h === "shifty") this.extra = Math.sign(Math.sin(s * 1.3)) * 0.42 * Math.min(1, Math.abs(Math.sin(s * 1.3)) * 5);
+    if (h === "swoon") { const k = every(7, 2.2); this.person.rotation.z = k * 0.22; n.rotation.x -= k * 0.4; n.rotation.z += k * 0.2; }
+    if (h === "twitch") { const k = every(3.1, 0.35); n.position.y += k * 0.035; n.rotation.z += k * Math.sin(s * 60) * 0.16; }
+    if (h === "groove") { this.person.rotation.z = Math.sin(s * 4.4) * 0.07; n.rotation.z = -Math.sin(s * 4.4) * 0.16; n.position.y += Math.abs(Math.sin(s * 4.4)) * 0.022; }
+    if (h === "sigh") { const k = every(6, 2.4); n.position.y -= k * 0.022; n.rotation.x += 0.08 + k * 0.2; }
+    if (h === "spin") { const t = s % 9; if (t < 1.1) this.extra = (t / 1.1) * Math.PI * 2; } // necks do that, on Earth
+    if (h === "circle") { this.person.rotation.z = Math.sin(s * 0.9) * 0.08; this.extra = Math.cos(s * 0.9) * 0.3; }
+    if (h === "sway") { this.person.rotation.z = Math.sin(s * 1.1) * 0.1; n.rotation.z = Math.sin(s * 1.1 + 0.6) * 0.08; }
   }
   dispose() { this.root.removeFromParent(); }
 }

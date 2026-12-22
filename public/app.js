@@ -17,7 +17,7 @@ const S = {
   name: localStorage.getItem("name") || "",
   code: null,
   room: null,
-  homeTab: new URLSearchParams(location.search).get("t") ? "join" : "create",
+  homeTab: new URLSearchParams(location.search).get("t") ? "join" : null, // null: choosing how to start
   sheet: null, // 'menu' | 'invite' | {editStack:id}
   raiseTo: null,
   raiseOpen: false,
@@ -30,11 +30,11 @@ const S = {
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = (n) => Number(n).toLocaleString("en-US");
 const short = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n % 1e6 ? 1 : 0) + "M" : n >= 1e4 ? (n / 1e3).toFixed(n % 1e3 ? 1 : 0) + "K" : fmt(n));
-function hue(str) { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995) >>> 0; return (h ^ (h >>> 15)) % 360; }
+function hue(str) { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995) >>> 0; return ((h ^ (h >>> 15)) >>> 0) % 360; }
 // ten well separated colours, one per seat, so no two friends look alike
 const HUES = [8, 205, 42, 275, 150, 325, 232, 88, 178, 24];
 const hueOf = (p) => (Number.isInteger(p.tint ?? p.seat) ? HUES[(p.tint ?? p.seat) % 10] : hue(p.id));
-const lookOf = (p) => (Number.isInteger(p.look) ? p.look : 10 + ((p.tint ?? p.seat ?? hue(p.id)) % 10)); // heroes by default
+const lookOf = (p) => (p.look ?? p.tint ?? p.seat ?? hue(p.id)) % 12;
 const avColor = (p) => `hsl(${hueOf(p)} 42% 36%)`;
 const initial = (n) => (n.trim()[0] || "?").toUpperCase();
 
@@ -231,20 +231,30 @@ function leaveLocal() {
   clearTimeout(pollT);
   clearFx(); S.shown = null; S.incoming.clear();
   if (S.code) localStorage.removeItem(`room:${S.code}`);
-  S.code = null; S.room = null; S.base = null; S.homeTab = "create";
+  S.code = null; S.room = null; S.base = null; S.homeTab = null; S.old = null;
   localStorage.removeItem("code");
   history.replaceState(null, "", "/");
   render();
 }
 
+// you can only sit at one table: taking a new seat gives up the old one
+async function giveUpOldSeat(next) {
+  const old = S.old; S.old = null;
+  if (!old || old === next) return;
+  S.code = old;
+  try { await api({ type: "admin", cmd: "leave" }); } catch (e) { console.warn("old seat", e); }
+  localStorage.removeItem(`room:${old}`); S.code = null;
+}
+
 function enterTable(room) {
+  S.old = null;
   S.code = room.code;
   localStorage.setItem("code", room.code);
   history.replaceState(null, "", `/?t=${room.code}`);
   setRoom(room);
   poll();
   // keep the same character from one table to the next
-  const mine = localStorage.getItem("look"), me = room.players.find((p) => p.id === S.me);
+  const mine = localStorage.getItem("character"), me = room.players.find((p) => p.id === S.me);
   if (mine !== null && me && me.look !== +mine) send({ type: "admin", cmd: "look", data: { look: +mine } });
 }
 
@@ -273,7 +283,12 @@ const MENU = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke
 
 function renderHome() {
   const urlCode = new URLSearchParams(location.search).get("t") || "";
-  const hosting = S.homeTab === "create";
+  const step = S.homeTab, hosting = step === "create", old = S.old, seen = old && snapshot(old);
+  const others = (seen?.players || []).filter((p) => p.id !== S.me).map((p) => p.name);
+  const GO = `<svg class="go" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>`;
+  const back = `<button class="back" id="homeBack"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back</button>`;
+  const nameField = `<div class="field"><label for="name">Your name</label><input id="name" class="input" maxlength="16" placeholder="What should the table call you?" value="${esc(S.name)}" autocomplete="nickname"/></div>`;
+  const swap = old ? `<p class="note">This gives up your seat at table ${esc(old)}.</p>` : "";
   $app.innerHTML = `
   <main class="home">
     ${world ? '<div class="stage" id="stage" aria-hidden="true"></div>' : `    <div class="preview" aria-hidden="true">
@@ -285,28 +300,35 @@ function renderHome() {
       <div class="hero-stacks a">${chipsHTML(1130, 3, 8, true)}</div>
       <div class="hero-stacks b">${chipsHTML(630, 3, 8, true)}</div>
     </div>`}
+    ${!step ? `
     <h1 class="wordmark">Chip Table</h1>
     <p class="lede">Deal real cards. Everyone bets from their own phone.</p>
-    <div class="form">
-      <div class="field"><label for="name">Your name</label><input id="name" class="input" maxlength="16" placeholder="What should the table call you?" value="${esc(S.name)}" autocomplete="nickname"/></div>
-      <div class="seg" role="tablist">
-        <button role="tab" aria-selected="${hosting}" data-tab="create" class="${hosting ? "on" : ""}">Host a table</button>
-        <button role="tab" aria-selected="${!hosting}" data-tab="join" class="${!hosting ? "on" : ""}">Join a table</button>
-      </div>
-      ${hosting ? `
-        <div class="row">
-          <div class="field"><label for="sb">Small blind</label><input id="sb" class="input numeric" type="number" inputmode="numeric" value="5"/></div>
-          <div class="field"><label for="bb">Big blind</label><input id="bb" class="input numeric" type="number" inputmode="numeric" value="10"/></div>
-          <div class="field"><label for="stack">Buy-in</label><input id="stack" class="input numeric" type="number" inputmode="numeric" value="1000"/></div>
-        </div>
-        <button id="create" class="btn primary block">Open a table</button>
-      ` : `
-        <div class="field"><label for="code">Table code</label><input id="code" class="input code" maxlength="4" placeholder="ABCD" value="${esc(urlCode)}" autocapitalize="characters" autocomplete="off"/></div>
-        <button id="join" class="btn primary block">Take a seat</button>
-      `}
+    <div class="choices">
+      ${old ? `<div class="resume"><button class="choice main" id="resume"><span><b>Back to table ${esc(old)}</b><small>${others.length ? `With ${esc(others.slice(0, 3).join(", "))}${others.length > 3 ? ` and ${others.length - 3} more` : ""}` : "You still have a seat here"}</small></span>${GO}</button><button class="link" id="dropOld">Leave table ${esc(old)}</button></div>` : ""}
+      <button class="choice ${old ? "" : "main"}" data-tab="create"><span><b>Start a new table</b><small>You get a 4-letter code to share with friends</small></span>${GO}</button>
+      <button class="choice" data-tab="join"><span><b>Join a friend's table</b><small>Type in the code they give you</small></span>${GO}</button>
     </div>
-    <p class="note">${hosting ? "You'll get a 4-letter code to share with the table." : "Ask the host for the 4-letter code, or open the link they sent."} Tables stay open for 24 hours after the last bet.</p>
-    <button class="link" id="homeRanks" style="margin-top:16px;align-self:flex-start">Which hand wins? See the rankings</button>
+    <button class="link" id="homeRanks">Which hand wins? See the rankings</button>` : hosting ? `
+    ${back}
+    <h1 class="wordmark sm">Start a new table</h1>
+    <p class="lede">Next, you'll get a code for your friends to join with.</p>
+    <div class="form">
+      ${nameField}
+      <div class="row">
+        <div class="field"><label for="sb">Small blind</label><input id="sb" class="input numeric" type="number" inputmode="numeric" value="5"/></div>
+        <div class="field"><label for="bb">Big blind</label><input id="bb" class="input numeric" type="number" inputmode="numeric" value="10"/></div>
+        <div class="field"><label for="stack">Chips each</label><input id="stack" class="input numeric" type="number" inputmode="numeric" value="1000"/></div>
+      </div>
+      <button id="create" class="btn primary block">Get my table code</button>
+    </div>${swap}` : `
+    ${back}
+    <h1 class="wordmark sm">Join a friend's table</h1>
+    <p class="lede">The code is at the top left of your friend's screen.</p>
+    <div class="form">
+      <div class="field"><label for="code">Table code</label><input id="code" class="input code" maxlength="4" placeholder="ABCD" value="${esc(urlCode)}" autocapitalize="characters" autocomplete="off"/></div>
+      ${nameField}
+      <button id="join" class="btn primary block">Take a seat</button>
+    </div>${swap}`}
   </main>
   ${S.sheet === "ranks" ? `<div class="sheet-bg" id="sheetBg"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="Hand rankings"><div class="grab"></div>${ranksHTML()}</div>` : ""}`;
   if (world) showLobby();
@@ -316,18 +338,32 @@ function renderHome() {
     if (!n) { toast("Add your name so the table knows who's betting", true); nameEl.focus(); return null; }
     S.name = n; localStorage.setItem("name", n); return n;
   };
-  $app.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { S.name = nameEl.value; S.homeTab = b.dataset.tab; renderHome(); });
-  const openRanks = (on) => () => { S.name = nameEl.value; S.sheet = on ? "ranks" : null; renderHome(); };
-  $app.querySelector("#homeRanks").onclick = openRanks(true);
+  $app.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { S.homeTab = b.dataset.tab; renderHome(); scrollTo(0, 0); });
+  const openRanks = (on) => () => { S.sheet = on ? "ranks" : null; renderHome(); };
+  const tap = (id, f) => { const el = $app.querySelector(id); if (el) el.onclick = f; };
+  tap("#homeRanks", openRanks(true));
+  tap("#homeBack", () => { S.name = nameEl.value; S.homeTab = null; history.replaceState(null, "", "/"); renderHome(); });
+  tap("#resume", async (e) => {
+    const b = e.currentTarget; b.disabled = true; b.querySelector("small").textContent = "Finding your seat…";
+    const code = S.old;
+    if (await returnTo(code)) return;
+    S.code = null; localStorage.removeItem("code"); S.old = null;
+    toast("That table has closed", true); renderHome();
+  });
+  tap("#dropOld", async (e) => {
+    e.currentTarget.disabled = true; await giveUpOldSeat(); localStorage.removeItem("code");
+    toast("You left the table"); renderHome();
+  });
   ["#sheetBg", "#closeSheet"].forEach((q) => { const el = $app.querySelector(q); if (el) el.onclick = openRanks(false); });
   $app.querySelector("#create")?.addEventListener("click", async (e) => {
     const name = getName(); if (!name) return;
-    const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Opening the table…";
+    const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Getting your code…";
     try {
       const room = await api({ type: "create", name, settings: { sb: $app.querySelector("#sb").value, bb: $app.querySelector("#bb").value, startingStack: $app.querySelector("#stack").value } });
+      await giveUpOldSeat(room.code);
       enterTable(room);
-      S.sheet = "invite"; render();
-    } catch (err) { toast(err.message, true); btn.disabled = false; btn.textContent = "Open a table"; }
+      S.sheet = "invite"; S.fresh = true; render();
+    } catch (err) { toast(err.message, true); btn.disabled = false; btn.textContent = "Get my table code"; }
   });
   const joinBtn = $app.querySelector("#join");
   if (joinBtn) {
@@ -340,7 +376,7 @@ function renderHome() {
       joinBtn.disabled = true; joinBtn.textContent = "Finding your seat…";
       let lastErr;
       for (let i = 0; i < 4; i++) {
-        try { S.code = code; enterTable(await api({ type: "join", name, code })); return; }
+        try { S.code = code; const room = await api({ type: "join", name, code }); await giveUpOldSeat(code); enterTable(room); return; }
         catch (err) { lastErr = err; if (!/not found/i.test(err.message)) break; await new Promise((r) => setTimeout(r, 1200)); }
       }
       S.code = null; toast(lastErr.message, true); joinBtn.disabled = false; joinBtn.textContent = "Take a seat";
@@ -429,6 +465,7 @@ function renderTable3D(v) {
   $app.querySelectorAll("[data-look]").forEach((b) => (b.onclick = () => { S.sheet = "look"; render(); }));
   $app.querySelectorAll("[data-manage]").forEach((b) => (b.onclick = () => { S.sheet = { edit: b.dataset.manage, from: "table" }; render(); }));
   if (prevRoom && prevRoom !== r) heraldTitles(prevRoom, r);
+  if (prevRoom && prevRoom !== r && !document.hidden) chatter(prevRoom, r);
   S.shown = r;
 }
 function stageRect(snap) {
@@ -480,10 +517,65 @@ function heraldTitles(prev, r) {
     heraldT = setTimeout(() => (el.className = ""), 3000);
   }, calm ? 0 : 900);
 }
+// ---------- table talk: each character reacts in their own words ----------
+const LINES = {
+  ironman: { raise: ["JARVIS, double the pot.", "Put it on Stark Industries."], fold: ["I'm out. Going for shawarma.", "Even my suit wouldn't call that."], allin: ["I am Iron Man. All in."], win: ["Genius, billionaire, chip leader.", "Love you 3,000. Especially your chips."], jail: ["Built a suit in a cave. Give me five."], king: ["Looks good in gold and hot-rod red."] },
+  spidey: { raise: ["Spider-sense says raise!", "Thwip! More chips in!"], fold: ["Mr. Stark said don't call this.", "Swinging out of this hand!"], allin: ["With great stack comes great all-in!"], win: ["Friendly neighborhood pot winner!", "Wait till Aunt May sees this stack!"], jail: ["J. Jonah Jameson definitely framed me."], king: ["King of Queens! Literally!"] },
+  cap: { raise: ["I can raise this all day.", "On your left. Raising."], fold: ["Tactical retreat, soldier.", "Not liking those odds."], allin: ["Avengers… ALL IN."], win: ["That's America's pot.", "Honest cards, honest win."], jail: ["Been on the Raft before. I'll manage."], king: ["I don't like bullies. Just big stacks."] },
+  thor: { raise: ["ANOTHER! Bring more chips!", "Raise, by Odin's beard!"], fold: ["This hand is unworthy.", "Even Odin would fold this."], allin: ["BRING ME THE POT! ALL IN!"], win: ["Still worthy!", "Drinks in Asgard, on your chips!"], jail: ["Loki! Did you do this?!"], king: ["King of Asgard. And Tuesday poker."] },
+  hulk: { raise: ["HULK RAISE!", "PUNY BET. HULK MAKE BIGGER."], fold: ["HULK HATE BAD CARDS.", "Banner said fold. Hulk mad."], allin: ["HULK SMASH POT!"], win: ["HULK STRONGEST AT TABLE!", "PUNY BLUFF!"], jail: ["CAGE TOO SMALL FOR HULK!"], king: ["CROWN FIT HULK NICE."] },
+  wolverine: { raise: ["Let's make it hurt, bub.", "Raising. Deal with it."], fold: ["Garbage hand, bub.", "Saving my claws for the next one."], allin: ["Best there is at going all in, bub."], win: ["Snikt. Thanks for the chips, bub.", "Healing factor works on stacks too."], jail: ["Adamantium bars? Cute."], king: ["Don't call me Your Majesty, bub."] },
+  panther: { raise: ["Wakanda raises.", "Let us test your nerve."], fold: ["A wise king picks his battles.", "I step back. For now."], allin: ["WAKANDA FOREVER!"], win: ["I never freeze.", "Vibranium-grade read."], jail: ["Kinetic energy stored. Watching."], king: ["The throne is familiar."] },
+  deadpool: { raise: ["Maximum effort! Minimum math!", "Raising! Hi, people on your phones!"], fold: ["Writer gave me 7-2 offsuit again.", "Folding harder than my laundry."], allin: ["Chimichanga money, ALL IN!"], win: ["Wait, I won?! Screenshot this!", "Cue the slow-mo chip sweep!"], jail: ["Honestly? Not my weirdest Tuesday."], king: ["Bow before your crimson block king!"] },
+  strange: { raise: ["Saw 14,000,605 hands. Raising.", "We're in the endgame now."], fold: ["There was no other way.", "Not in this timeline."], allin: ["Dormammu, I've come to go all in!"], win: ["The one timeline where I win.", "Simple spell, quite unbreakable."], jail: ["Trapped in the Mirror Dimension."], king: ["Sorcerer Supreme of the felt."] },
+  loki: { raise: ["Trust me. Would I bluff?", "Burdened with glorious raises."], fold: ["That was an illusion. I folded.", "Strategic mischief. Folding."], allin: ["Kneel before my all-in!"], win: ["You were made to be bluffed.", "Glorious purpose! Glorious pot!"], jail: ["Back in a cell? How original."], king: ["Rightful king at last!"] },
+  thanos: { raise: ["Dread it. Run from it. I raise.", "A small price for salvation."], fold: ["Reality is often disappointing.", "Perhaps I judged this hand harshly."], allin: ["I am… inevitable."], win: ["Perfectly balanced, all in my stack.", "They called me a madman."], jail: ["You should have gone for the stack."], king: ["Now I rest and watch a grateful pot."] },
+  groot: { raise: ["I am Groot!", "I… am Groot."], fold: ["I am Groot…", "I am… Groot."], allin: ["I AM GROOT!!"], win: ["I am Groot! ♪", "We are Groot!"], jail: ["I am Groot?"], king: ["I! Am! Groot!"] },
+};
+const talking = new Map();
+function chatter(prev, r) {
+  const h = r.hand, ph = prev.hand, a = titles(prev), b = titles(r), said = [];
+  for (const p of r.players) {
+    const s = h?.seats.find((x) => x.id === p.id), q = ph?.no === h?.no && ph?.seats.find((x) => x.id === p.id);
+    const won = h?.street === "done" && ph?.street !== "done" && (h.winners || []).some((w) => w.ids.includes(p.id));
+    let what = won ? "win" : b.jailed.includes(p.id) && !a.jailed.includes(p.id) ? "jail" : null, sure = !!what;
+    if (!what && s && q) {
+      if (s.allIn && !q.allIn) { what = "allin"; sure = true; }
+      else if (s.folded && !q.folded) what = "fold";
+      else if (s.total > q.total && ["Raise", "Bet"].includes(s.lastAction)) what = "raise";
+    }
+    if (!what && b.king === p.id && a.king !== p.id) { what = "king"; sure = true; }
+    if (!what) continue;
+    // the same roll on every phone, so everyone hears the same joke
+    const roll = hue(`${r.code}${h?.no}${h?.street}${p.id}${what}${s?.total || 0}`);
+    if (!sure && roll % 5 > 2) continue; // small moments only sometimes get a line
+    const list = LINES[world.cast[lookOf(p)].id][what];
+    said.push([p.id, list[roll % list.length], what]);
+  }
+  said.sort((x, y) => (y[2] === "win") - (x[2] === "win")).slice(0, 2).forEach(([id, line, what], i) => setTimeout(() => say(id, line), (what === "win" || what === "jail" ? 1500 : 250) + i * 900));
+}
+function say(id, line) {
+  if (!S.room?.players.some((p) => p.id === id) || !world) return;
+  let layer = document.getElementById("talk");
+  if (!layer) { layer = document.createElement("div"); layer.id = "talk"; layer.setAttribute("aria-hidden", "true"); document.body.appendChild(layer); }
+  talking.get(id)?.remove();
+  const el = document.createElement("div"); el.className = "bubble"; el.innerHTML = `<p>${esc(line)}</p>`; layer.appendChild(el); talking.set(id, el);
+  pinTalk(); world.wake(3000);
+  setTimeout(() => { el.classList.add("bye"); setTimeout(() => { el.remove(); if (talking.get(id) === el) talking.delete(id); }, 220); }, 2600);
+}
+function pinTalk() {
+  for (const [id, el] of talking) {
+    const p = S.room && world.anchor("head:" + id);
+    if (!p) { el.remove(); talking.delete(id); continue; }
+    const w = el.offsetWidth / 2 + 8, x = Math.max(w, Math.min(innerWidth - w, p.x)), y = Math.max(el.offsetHeight + 12, p.y);
+    el.style.left = x + "px"; el.style.top = y + "px"; el.style.setProperty("--tip", `${Math.max(16, Math.min(el.offsetWidth - 16, p.x - x + el.offsetWidth / 2))}px`);
+  }
+}
+
 // the lobby shows a table already in full swing
 function showLobby() {
   stageRect(true);
-  const seat = (id, hue, stack, x = {}) => ({ id, hue, look: { a: 19, b: 14, c: 11, d: 13, e: 10, f: 12 }[id], stack, bet: 0, total: 0, inHand: true, folded: false, allin: false, turn: false, out: false, won: 0, role: null, me: false, ...x });
+  const seat = (id, hue, stack, x = {}) => ({ id, hue, look: { a: 7, b: 9, c: 4, d: 0, e: 1, f: 5 }[id], stack, bet: 0, total: 0, inHand: true, folded: false, allin: false, turn: false, out: false, won: 0, role: null, me: false, ...x });
   world.update({ code: "lobby", no: 1, street: "flop", bb: 10, dealt: 3, pot: 900, deck: true, dealerId: "b", preview: 0, seats: [
     seat("a", 28, 640), seat("b", 205, 90, { role: "jail" }), seat("c", 158, 780, { allin: true, bet: 400 }), seat("d", 268, 4200, { role: "king" }), seat("e", 12, 900, { turn: true, bet: 120 }), seat("f", 330, 700, { folded: true }),
   ] }, { animate: false });
@@ -492,8 +584,15 @@ const topbarHTML = (r) => `
     <header class="topbar">
       <button class="table-id" id="invite" aria-label="Invite players to table ${esc(r.code)}"><span class="code">${esc(r.code)}</span>${SHARE}</button>
       <button class="blinds" id="blinds" aria-label="Blinds are ${r.settings.sb} and ${r.settings.bb}. What are blinds?"><span class="q">Blinds <i>?</i></span><span class="num">${fmt(r.settings.sb)}/${fmt(r.settings.bb)}</span></button>
-      <div class="top-right"><button class="text-btn" id="ranks" aria-label="Hand rankings">${CARDS}<span>Hands</span></button><button class="icon-btn" id="menu" aria-label="Table menu">${MENU}</button></div>
+      <div class="top-right"><button class="text-btn" id="ranks" aria-label="Hand rankings">${CARDS}<span>Hands</span></button><button class="text-btn" id="menu">${MENU}<span>Menu</span></button></div>
     </header>`;
+
+// big text settings must never push the menu off the screen: drop the extras first
+function fitTopbar() {
+  const bar = $app.querySelector(".topbar"); if (!bar) return;
+  for (const c of ["", "tight", "tighter", "tightest"]) { bar.className = `topbar ${c}`; if (bar.lastElementChild.getBoundingClientRect().right <= bar.getBoundingClientRect().right - 6 && bar.scrollWidth <= bar.clientWidth) break; }
+}
+document.fonts?.ready.then(fitTopbar);
 
 function renderTable() {
   const v = view();
@@ -944,21 +1043,28 @@ function sheetHTML(v) {
       <div class="seatsave"><button class="btn quiet" id="closeSheet">Cancel</button><button class="btn primary" id="saveSeats">Save order</button></div>`;
   } else if (S.sheet === "look" && world && v.me) {
     const mine = lookOf(v.me);
-    const tile = (name, i) => {
+    const tile = ({ name, bio }, i) => {
       const by = r.players.find((p) => p.id !== S.me && lookOf(p) === i);
-      return `<button data-cast="${i}" class="${i === mine ? "on" : ""}" aria-pressed="${i === mine}"><img data-shot="${i}" alt="" width="126" height="150"/><b>${name}</b><span>${i === mine ? "You" : by ? esc(by.name) : ""}</span></button>`;
+      return `<button data-cast="${i}" class="${i === mine ? "on" : ""}" aria-pressed="${i === mine}"><img data-shot="${i}" alt="" width="126" height="150"/><b>${name}</b><span>${bio}</span>${i === mine || by ? `<i>${i === mine ? "You" : esc(by.name)}</i>` : ""}</button>`;
     };
-    const tiles = world.cast.map(tile);
-    body = `<h3>Who are you tonight?</h3><h4>Heroes</h4><div class="cast">${tiles.slice(world.heroes).join("")}</div><h4>Casino regulars</h4><div class="cast">${tiles.slice(0, world.heroes).join("")}</div>`;
+    body = `<h3>Who are you tonight?</h3><div class="cast">${world.cast.map(tile).join("")}</div>`;
+  } else if (S.sheet.leaving) {
+    const debts = owedBy(r, S.me), notes = [];
+    if (v.inHand && h_live(r, S.me)) notes.push("Your hand will be folded.");
+    if (debts.length) notes.push(`Your chips go to ${debts.map((l) => esc(l.fromName)).join(" and ")} first, to pay back what you borrowed.`);
+    body = `<h3>Leave table ${esc(r.code)}?</h3><p class="hint" style="text-align:left;margin:0 0 18px">${notes.join(" ")} You can start a new table or join another one next.</p>
+      <div class="row"><button class="btn quiet" id="closeSheet">Stay</button><button class="btn danger" id="leaveYes">Leave table</button></div>`;
   } else if (S.sheet === "invite") {
     body = `
-      <h3>Invite the table</h3>
+      <h3>${S.fresh ? "Your table is ready" : "Invite friends"}</h3>
       <div class="ticket"><span>Table code</span><b class="big">${esc(r.code)}</b><span class="url">${esc(link.replace(/^https?:\/\//, ""))}</span></div>
-      <div class="row" style="margin-top:16px">
-        <button class="btn quiet" id="copy">Copy link</button>
+      <p class="hint" style="text-align:left;margin:14px 0">Friends open the link, or tap <b>Join a friend's table</b> and type this code. Everyone starts with ${fmt(r.settings.startingStack)} chips.</p>
+      <div class="row">
+        <button class="btn ${navigator.share ? "quiet" : "primary"}" id="copy">Copy link</button>
         ${navigator.share ? `<button class="btn primary" id="share">Send link</button>` : ""}
       </div>
-      <p class="hint" style="text-align:left;margin-top:16px">Friends open the link, type their name, and they're seated with ${fmt(r.settings.startingStack)} chips.</p>`;
+      <button class="btn quiet block" id="closeSheet" style="margin-top:10px">Go to the table</button>
+      <p class="hint" style="text-align:left;margin-top:12px">The code stays at the top left of the table.</p>`;
   } else if (S.sheet === "borrow") {
     const others = r.players.filter((p) => p.id !== S.me).sort((a, b) => b.stack - a.stack);
     const to = r.players.find((p) => p.id === S.borrowTo && p.stack > 0) ? S.borrowTo : null;
@@ -1022,6 +1128,7 @@ function sheetHTML(v) {
     const sb = r.settings.startingStack;
     body = `
       <h3>Table ${esc(r.code)}</h3>
+      <div class="leaverow"><span>Want a new table, or done for the night?</span><button class="btn danger sm" id="leave">Leave table</button></div>
       <h4 style="margin-top:0">Chip counts</h4>
       <div class="plist">${[...r.players].sort((a, b) => b.stack - a.stack).map((p) => {
         const inFor = Math.round(p.buyIns * sb);
@@ -1041,7 +1148,6 @@ function sheetHTML(v) {
         ${world ? `<button class="btn quiet sm" id="lookOpen">Character</button>` : ""}
         <button class="btn quiet sm" id="sitout">${me?.sittingOut ? "I'm back" : "Sit out"}</button>
         <button class="btn quiet sm" id="borrowOpen2" ${v.inHand ? "disabled" : ""}>Borrow chips</button>
-        <button class="btn danger sm" id="leave">Leave</button>
       </div>
       ${v.isHost ? `
         <h4>Blinds and buy-in</h4>
@@ -1068,10 +1174,11 @@ function sheetHTML(v) {
 
 const h_live = (r, id) => r.hand?.seats.some((s) => s.id === id && !s.folded);
 function bindTable(v) {
+  fitTopbar();
   const q = (s) => $app.querySelector(s);
   const on = (s, fn) => { const el = q(s); if (el) el.onclick = fn; };
-  on("#invite", () => { S.sheet = "invite"; render(); });
-  on("#menu", () => { S.sheet = "menu"; render(); });
+  on("#invite", () => { S.fresh = false; S.sheet = "invite"; render(); });
+  on("#menu", () => { S.fresh = false; S.sheet = "menu"; render(); });
   on("#ranks", () => { S.sheet = "ranks"; render(); });
   on("#blinds", () => { S.sheet = "blinds"; render(); });
   on("#ranks2", () => { S.sheet = "ranks"; render(); });
@@ -1187,17 +1294,15 @@ function bindTable(v) {
     fill();
   }
   $app.querySelectorAll("[data-cast]").forEach((b) => (b.onclick = () => {
-    localStorage.setItem("look", b.dataset.cast); S.sheet = null;
+    localStorage.setItem("character", b.dataset.cast); S.sheet = null;
     send({ type: "admin", cmd: "look", data: { look: +b.dataset.cast } }, { sound: 1 }); render();
   }));
   $app.querySelectorAll("[data-seating]").forEach((b) => (b.onclick = () => { S.order = null; S.sheet = "seating"; render(); }));
   if (S.sheet === "seating") bindSeating(v);
   on("#sitout", () => send({ type: "admin", cmd: "sitout", data: { value: !v.me?.sittingOut } }));
-  on("#leave", async () => {
-    const debts = owedBy(v.r, S.me), notes = [];
-    if (v.inHand && h_live(v.r, S.me)) notes.push("Your hand will be folded.");
-    if (debts.length) notes.push(`Your chips go to ${debts.map((l) => l.fromName).join(" and ")} first, to pay back what you borrowed.`);
-    if (!confirm(`Leave this table?${notes.length ? " " + notes.join(" ") : ""}`)) return;
+  on("#leave", () => { S.sheet = { leaving: true }; render(); });
+  on("#leaveYes", async () => {
+    q("#leaveYes").disabled = true;
     // always let them out, even if the table can't be reached
     try { await api({ type: "admin", cmd: "leave" }); } catch (e) { console.warn("leave", e); }
     S.sheet = null; leaveLocal();
@@ -1413,33 +1518,44 @@ const worldReady = (async () => {
     const [{ createWorld }] = await Promise.all([import("/world.js"), document.fonts?.load('700 40px "Barlow Condensed"').catch(() => {})]);
     world = window.chipWorld = createWorld({ calm });
     document.body.classList.add("has-world");
-    world.onMove(pinLabels);
+    world.onMove(() => { pinLabels(); pinTalk(); });
     addEventListener("resize", () => { stageRect(); pinLabels(); });
     installChipSprites();
   } catch (e) { console.warn("3D unavailable, using the drawn table", e); world = null; drawnTable(); }
 })();
 
 // ---------- boot ----------
+async function returnTo(code) {
+  try {
+    const r = await fetch(`/api/room?code=${code}`, { cache: "no-store", headers: affinity(code) });
+    let room = (await r.json()).room;
+    const snap = snapshot(code);
+    if ((!room || (snap && snap.version > room.version)) && snap?.players.some((p) => p.id === S.me)) {
+      S.code = code;
+      room = await api({ type: "sync", code }).catch(() => snap);
+    }
+    if (room?.players.some((p) => p.id === S.me)) { S.code = code; enterTable(room); return true; }
+  } catch {}
+  return false;
+}
 (async function boot() {
   $app.innerHTML = '<div class="loading">Opening the card room…</div>';
   await worldReady;
   const urlCode = new URLSearchParams(location.search).get("t")?.toUpperCase();
   const saved = localStorage.getItem("code");
-  const code = urlCode || saved;
-  if (code) {
+  if (urlCode) {
     $app.innerHTML = '<div class="loading">Finding your table…</div>';
-    try {
-      const r = await fetch(`/api/room?code=${code}`, { cache: "no-store", headers: affinity(code) });
-      const j = await r.json();
-      let room = j.room;
-      const snap = snapshot(code);
-      if ((!room || (snap && snap.version > room.version)) && snap?.players.some((p) => p.id === S.me)) {
-        S.code = code;
-        room = await api({ type: "sync", code }).catch(() => snap);
-      }
-      if (room?.players.some((p) => p.id === S.me)) { S.code = code; enterTable(room); return; }
-    } catch {}
-    if (urlCode) S.homeTab = "join";
+    if (await returnTo(urlCode)) return;
+    S.code = null; S.homeTab = "join";
+  }
+  // opening the plain link always offers a choice, never drops you into an old game
+  if (saved && saved !== urlCode) {
+    S.old = saved;
+    fetch(`/api/room?code=${saved}`, { cache: "no-store", headers: affinity(saved) }).then(async (r) => {
+      const room = (await r.json()).room;
+      if (S.old !== saved || (room ? room.players.some((p) => p.id === S.me) : snapshot(saved)) || (!room && r.status !== 404)) return;
+      S.old = null; localStorage.removeItem("code"); if (!S.homeTab && !S.room) renderHome();
+    }).catch(() => {});
   }
   render();
 })();

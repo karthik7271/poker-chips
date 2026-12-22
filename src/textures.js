@@ -109,21 +109,234 @@ export const puckTex = () => tex(cv(256, 256, (g) => {
 }));
 
 // Painted faces, one per mood. Drawn on transparent so the lacquer shows through.
-export const MOODS = ["calm", "turn", "happy", "sad", "asleep", "cool", "blink", "smug"];
-// Faces for heads without skin: a slit visor for the knight, a pixel screen for the robot.
-const maskFace = (g, mood, style) => {
-  const open = { calm: 1, turn: 1.3, happy: 1, sad: 0.8, asleep: 0.16, blink: 0.16, cool: 0.5, smug: 0.6 }[mood], bot = style === "bot", c = bot ? "#6fe9ff" : "#ffc56b";
-  g.shadowColor = c; g.shadowBlur = 16; g.strokeStyle = g.fillStyle = c; g.lineWidth = 11; g.lineCap = "round";
-  for (const s of [-1, 1]) {
-    g.save(); g.translate(128 + s * 46, 112);
-    if (mood === "happy") { g.beginPath(); g.arc(0, 10, 22, Math.PI * 1.12, Math.PI * 1.88); g.stroke(); g.stroke(); }
-    else { const w = bot ? 20 : 27, h = (bot ? 26 : 10) * open; g.rotate(mood === "sad" ? s * 0.3 : 0); for (let k = 0; k < 2; k++) { g.beginPath(); g.roundRect(-w, -h, w * 2, h * 2, bot ? 9 : 5); g.fill(); } }
+export const MOODS = ["calm", "turn", "happy", "sad", "asleep", "cool", "blink", "smug", "drowsy"];
+
+function heroFace(g, mood, style) {
+  const X = 128, shut = mood === "asleep" || mood === "blink";
+  const open = { calm: 1, turn: 1.24, happy: 1.05, sad: 0.9, asleep: 0.12, blink: 0.12, cool: 0.56, smug: 0.68, drowsy: 0.45 }[mood] ?? 1;
+  g.lineCap = "round"; g.lineJoin = "round";
+
+  if (style === "iron") {
+    // faceplate panel seams & mouth slit
+    g.strokeStyle = "rgba(52,24,8,.62)"; g.lineWidth = 5;
+    for (const s of [-1, 1]) {
+      g.beginPath(); g.moveTo(X + s * 88, 72); g.lineTo(X + s * 74, 156); g.lineTo(X + s * 42, 186); g.stroke();
+    }
+    g.strokeStyle = "#2b160c"; g.lineWidth = 7;
+    const my = mood === "happy" ? -4 : mood === "sad" ? 5 : 0;
+    g.beginPath(); g.moveTo(X - 44, 186 + my); g.lineTo(X - 24, 178); g.lineTo(X + 24, 178); g.lineTo(X + 44, 186 + my); g.stroke();
+    // glowing HUD visor slits
+    g.save();
+    g.shadowColor = "#00e5ff"; g.shadowBlur = shut ? 6 : 20;
+    for (const s of [-1, 1]) {
+      const k = mood === "smug" && s < 0 ? 0.62 : 1, h = Math.max(2.5, 10.5 * open * k);
+      g.save(); g.translate(X + s * 46, 108); g.rotate(s * (mood === "sad" ? 0.18 : -0.1));
+      g.fillStyle = shut ? "rgba(110,235,255,.55)" : "#e4fdff";
+      g.strokeStyle = "#39dfff"; g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(-27, -h * 0.75); g.lineTo(27, -h); g.lineTo(24, h * 0.85); g.lineTo(-24, h * 0.65); g.closePath();
+      g.fill(); if (!shut) g.stroke();
+      g.restore();
+    }
     g.restore();
+    return;
   }
-  if (bot) { const y = { happy: 20, smug: 12, cool: 8, sad: -16, turn: 0 }[mood] ?? 5; g.lineWidth = 8; g.beginPath(); g.moveTo(98, 184 - y / 2); g.quadraticCurveTo(128, 184 + y, 158, 184 - y / 2); g.stroke(); }
-};
+
+  if (style === "spidey") {
+    // web lines radiating across the red mask
+    g.save();
+    g.strokeStyle = "rgba(24,5,8,.36)"; g.lineWidth = 2.6;
+    const cy = 118;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU;
+      g.beginPath(); g.moveTo(X, cy); g.lineTo(X + Math.cos(a) * 175, cy + Math.sin(a) * 175); g.stroke();
+    }
+    for (const r of [38, 72, 108, 144]) {
+      g.beginPath();
+      for (let i = 0; i < 12; i++) {
+        const a0 = (i / 12) * TAU, a1 = ((i + 1) / 12) * TAU, am = (a0 + a1) / 2;
+        const x0 = X + Math.cos(a0) * r, y0 = cy + Math.sin(a0) * r;
+        const x1 = X + Math.cos(a1) * r, y1 = cy + Math.sin(a1) * r;
+        if (!i) g.moveTo(x0, y0);
+        g.quadraticCurveTo(X + Math.cos(am) * r * 0.88, cy + Math.sin(am) * r * 0.88, x1, y1);
+      }
+      g.stroke();
+    }
+    g.restore();
+    // mechanical black-and-white expressive Spider-Man lenses
+    for (const s of [-1, 1]) {
+      const k = mood === "smug" ? (s > 0 ? 1.08 : 0.62) : open;
+      g.save(); g.translate(X + s * 48, 112); g.scale(s * 1.16, 1.16);
+      if (mood === "sad") g.rotate(0.2);
+      g.fillStyle = "#101217";
+      g.beginPath();
+      g.moveTo(-31, 11);
+      g.quadraticCurveTo(-18, -33 * Math.max(0.5, k), 35, -35 * Math.max(0.5, k));
+      g.quadraticCurveTo(37, 27 * Math.max(0.45, k), -4, 25 * Math.max(0.42, k));
+      g.quadraticCurveTo(-24, 22 * Math.max(0.42, k), -31, 11);
+      g.closePath(); g.fill();
+      if (!shut) {
+        const inset = mood === "cool" || (mood === "smug" && s < 0) ? 0.56 : mood === "turn" ? 0.8 : 0.72;
+        g.save(); g.scale(inset, inset);
+        g.fillStyle = "#f7fbff";
+        g.beginPath();
+        g.moveTo(-29, 10);
+        g.quadraticCurveTo(-16, -31, 33, -33);
+        if (mood === "happy") { g.quadraticCurveTo(30, 14, 0, 10); g.quadraticCurveTo(-18, 8, -29, 10); }
+        else { g.quadraticCurveTo(34, 25, -4, 23); g.quadraticCurveTo(-22, 20, -29, 10); }
+        g.closePath(); g.fill();
+        g.restore();
+      } else {
+        g.strokeStyle = "#eef6ff"; g.lineWidth = 3.5;
+        g.beginPath(); g.moveTo(-20, 4); g.quadraticCurveTo(4, -6, 24, -8); g.stroke();
+      }
+      g.restore();
+    }
+    return;
+  }
+
+  if (style === "hulk") {
+    const ink = "#161e12";
+    for (const s of [-1, 1]) {
+      const x = X + s * 44;
+      if (shut) {
+        g.strokeStyle = ink; g.lineWidth = 8.5;
+        g.beginPath(); g.moveTo(x - 24, 114); g.quadraticCurveTo(x, 128, x + 24, 114); g.stroke();
+      } else {
+        g.fillStyle = "#f4ffe8"; g.beginPath(); g.ellipse(x, 114, 25, 24 * Math.min(1.15, open), 0, 0, TAU); g.fill();
+        g.fillStyle = "#2b7a1b"; g.beginPath(); g.arc(x + s * -2, 116, 13, 0, TAU); g.fill();
+        g.fillStyle = ink; g.beginPath(); g.arc(x + s * -2, 116, 7.5, 0, TAU); g.fill();
+        g.fillStyle = "#fff"; g.beginPath(); g.arc(x + 3, 110, 4, 0, TAU); g.fill();
+      }
+      // heavy angry V-brows
+      g.strokeStyle = ink; g.lineWidth = 11;
+      g.beginPath(); g.moveTo(X + s * 14, mood === "sad" ? 84 : 94); g.lineTo(X + s * 76, mood === "sad" ? 96 : 74); g.stroke();
+    }
+    // clenched gamma grimace
+    g.strokeStyle = ink; g.lineWidth = 7;
+    if (mood === "sad") {
+      g.beginPath(); g.moveTo(92, 198); g.quadraticCurveTo(X, 172, 164, 198); g.stroke();
+    } else {
+      g.fillStyle = "#fffef5";
+      g.beginPath(); g.roundRect(84, 168, 88, mood === "happy" || mood === "turn" ? 30 : 23, 8); g.fill(); g.stroke();
+      g.lineWidth = 3.2;
+      g.beginPath(); g.moveTo(88, 180); g.lineTo(168, 180);
+      for (const tx of [104, 120, 136, 152]) { g.moveTo(tx, 169); g.lineTo(tx, 191); }
+      g.stroke();
+    }
+    return;
+  }
+
+  if (style === "pool") {
+    g.strokeStyle = "rgba(35,4,8,.28)"; g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(X, 8); g.lineTo(X, 248); g.stroke();
+    for (const s of [-1, 1]) {
+      const hi = mood === "smug" && s > 0, lo = mood === "smug" && s < 0;
+      g.save(); g.translate(X + s * 46, 114 + (hi ? -5 : lo ? 3 : 0)); g.rotate(-s * 0.13);
+      g.fillStyle = "#14151a";
+      g.beginPath(); g.ellipse(0, 0, 31, hi ? 49 : lo ? 39 : 45, 0, 0, TAU); g.fill();
+      g.fillStyle = "#ffffff"; g.strokeStyle = "#ffffff";
+      if (shut) {
+        g.lineWidth = 5; g.beginPath(); g.moveTo(-14, 2); g.lineTo(14, -2); g.stroke();
+      } else if (mood === "happy") {
+        g.lineWidth = 6.5; g.beginPath(); g.arc(0, 6, 14, Math.PI * 1.12, Math.PI * 1.88); g.stroke();
+      } else {
+        const rx = mood === "turn" ? 15 : lo ? 14 : 11.5;
+        const ry = mood === "turn" ? 17 : hi ? 16 : lo ? 5.5 : 13 * open;
+        g.beginPath(); g.ellipse(0, 2, rx, Math.max(3.5, ry), 0, 0, TAU); g.fill();
+      }
+      g.restore();
+    }
+    if (mood === "sad") { g.fillStyle = "#8fd3ff"; g.beginPath(); g.ellipse(202, 162, 7, 12, 0, 0, TAU); g.fill(); }
+    return;
+  }
+
+  if (style === "panther") {
+    // silver vibranium habit trim
+    g.strokeStyle = "rgba(210,220,238,.36)"; g.lineWidth = 3;
+    for (const s of [-1, 1]) {
+      g.beginPath(); g.moveTo(X + s * 14, 34); g.lineTo(X + s * 56, 68); g.lineTo(X + s * 92, 60); g.stroke();
+      g.beginPath(); g.moveTo(X + s * 22, 148); g.lineTo(X + s * 54, 198); g.lineTo(X + s * 28, 228); g.stroke();
+    }
+    g.beginPath(); g.moveTo(X - 10, 74); g.lineTo(X, 138); g.lineTo(X + 10, 74); g.stroke();
+    g.save();
+    g.shadowColor = "#a855f7"; g.shadowBlur = 12;
+    for (const s of [-1, 1]) {
+      const k = mood === "smug" && s < 0 ? 0.6 : open;
+      g.save(); g.translate(X + s * 45, 110); g.scale(s, 1);
+      g.fillStyle = shut ? "rgba(220,210,255,.45)" : "#f5f7ff";
+      const h = Math.max(2.5, 11 * k);
+      g.beginPath();
+      g.moveTo(-25, 6); g.lineTo(-4, -h); g.lineTo(27, -h * 1.15); g.lineTo(14, h * 0.85); g.closePath();
+      g.fill();
+      g.restore();
+    }
+    g.restore();
+    return;
+  }
+
+  if (style === "wolvie") {
+    // black mask eye frames sweeping toward cowl fins
+    for (const s of [-1, 1]) {
+      const k = mood === "smug" && s < 0 ? 0.62 : open;
+      g.save(); g.translate(X + s * 46, 102); g.scale(s, 1);
+      g.fillStyle = "#14161e";
+      g.beginPath(); g.moveTo(-34, 14); g.lineTo(-10, -24); g.lineTo(48, -36); g.lineTo(36, 20); g.closePath(); g.fill();
+      g.fillStyle = "#f7fbff";
+      const h = Math.max(2.2, 11.5 * k);
+      g.beginPath(); g.moveTo(-24, 9); g.lineTo(-6, -h); g.lineTo(26, -h * 1.25); g.lineTo(18, h * 0.78); g.closePath(); g.fill();
+      g.restore();
+    }
+    // stubble + mouth on lower tan jaw
+    g.fillStyle = "rgba(62,38,22,.2)";
+    g.beginPath(); g.roundRect(54, 152, 148, 78, 22); g.fill();
+    g.strokeStyle = "#1a100c"; g.fillStyle = "#1a100c"; g.lineWidth = 8;
+    if (mood === "happy" || mood === "turn") {
+      g.fillStyle = "#ffffff"; g.beginPath(); g.roundRect(92, 170, 72, 24, 8); g.fill(); g.stroke();
+      g.lineWidth = 3; g.beginPath(); g.moveTo(96, 182); g.lineTo(160, 182); g.stroke();
+    } else if (mood === "smug" || mood === "cool") {
+      g.beginPath(); g.moveTo(96, 184); g.quadraticCurveTo(132, 194, 164, 170); g.stroke();
+    } else if (mood === "sad") {
+      g.beginPath(); g.moveTo(98, 194); g.quadraticCurveTo(128, 174, 158, 194); g.stroke();
+    } else {
+      g.beginPath(); g.moveTo(98, 184); g.quadraticCurveTo(128, 178, 158, 182); g.stroke();
+    }
+    return;
+  }
+
+  if (style === "groot") {
+    // subtle carved bark lines
+    g.strokeStyle = "rgba(54,32,14,.32)"; g.lineWidth = 3.5;
+    for (const x of [36, 68, 126, 188, 222]) {
+      g.beginPath(); g.moveTo(x, 14); g.quadraticCurveTo(x + (x % 2 ? 7 : -7), 128, x, 242); g.stroke();
+    }
+    for (const x of [82, 174]) {
+      if (shut) {
+        g.strokeStyle = "#231409"; g.lineWidth = 8;
+        g.beginPath(); g.moveTo(x - 22, 112); g.quadraticCurveTo(x, 126, x + 22, 112); g.stroke();
+      } else {
+        const r = mood === "turn" ? 25 : 22, ry = r * Math.min(1.12, Math.max(0.5, open));
+        g.fillStyle = "#180f09"; g.beginPath(); g.ellipse(x, 112, r, ry, 0, 0, TAU); g.fill();
+        g.strokeStyle = "#3d2614"; g.lineWidth = 3; g.stroke();
+        g.fillStyle = "#fffaf0"; g.beginPath(); g.arc(x + 7, 104, 6.5, 0, TAU); g.fill();
+        g.beginPath(); g.arc(x - 7, 118, 3, 0, TAU); g.fill();
+      }
+    }
+    g.strokeStyle = "#261509"; g.fillStyle = "#261509"; g.lineWidth = 7.5;
+    if (mood === "happy") {
+      g.beginPath(); g.moveTo(92, 172); g.quadraticCurveTo(X, 214, 164, 172); g.stroke();
+    } else if (mood === "turn") {
+      g.beginPath(); g.ellipse(X, 184, 11, 13, 0, 0, TAU); g.fill();
+    } else if (mood === "sad") {
+      g.beginPath(); g.moveTo(100, 194); g.quadraticCurveTo(X, 172, 156, 194); g.stroke();
+    } else {
+      g.beginPath(); g.moveTo(100, 176); g.quadraticCurveTo(X, 194, 156, 176); g.stroke();
+    }
+  }
+}
+
 export const faceTex = (mood, style) => tex(cv(256, 256, (g) => {
-  if (style) return maskFace(g, mood, style);
+  if (style) return heroFace(g, mood, style);
   const ink = "#1a100c";
   g.lineCap = "round"; g.lineJoin = "round";
   const eye = (x, open = 1, look = 0) => {
@@ -133,6 +346,7 @@ export const faceTex = (mood, style) => tex(cv(256, 256, (g) => {
   };
   const line = (w, pts) => { g.strokeStyle = ink; g.lineWidth = w; g.beginPath(); g.moveTo(pts[0], pts[1]); g.quadraticCurveTo(pts[2], pts[3], pts[4], pts[5]); g.stroke(); };
   const brows = (inner, outer) => { line(9, [58, outer, 78, (inner + outer) / 2 - 5, 104, inner]); line(9, [198, outer, 178, (inner + outer) / 2 - 5, 152, inner]); };
+  if (mood === "drowsy") { for (const x of [84, 172]) { eye(x, 0.42); line(9, [x - 28, 100, x, 92, x + 28, 100]); } line(8, [112, 184, 128, 178, 144, 184]); return; }
   if (mood === "asleep" || mood === "blink") { line(8, [58, 114, 82, 132, 106, 114]); line(8, [150, 114, 174, 132, 198, 114]); }
   else if (mood === "cool") {
     g.fillStyle = ink; g.beginPath(); g.roundRect(44, 86, 76, 48, [8, 8, 26, 26]); g.roundRect(136, 86, 76, 48, [8, 8, 26, 26]); g.fill();
